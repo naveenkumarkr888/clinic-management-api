@@ -55,7 +55,8 @@ await migrate();
 export const api = request(createApp());
 
 after(async () => {
-  mailServer.close();
+  // Lets the process end without cutting off emails that are still on their way.
+  mailServer.server.unref();
   await pool.end();
   await rm(uploadDir, { recursive: true, force: true });
 });

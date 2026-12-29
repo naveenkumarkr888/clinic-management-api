@@ -36,6 +36,13 @@ export async function findAppointment(appointmentId) {
   return appointment;
 }
 
+async function hasNotes(appointmentId) {
+  const [notes] = await pool.execute('SELECT 1 FROM doctor_notes WHERE appointment_id = ? LIMIT 1', [
+    appointmentId,
+  ]);
+  return notes.length > 0;
+}
+
 export async function requestAppointment(patientId, { doctorId, appointmentDate, reason }) {
   const [doctors] = await pool.execute('SELECT 1 FROM doctor_profiles WHERE user_id = ?', [doctorId]);
   if (doctors.length === 0) throw notFound('Doctor not found');
@@ -68,6 +75,10 @@ export async function changeStatus(doctorId, appointmentId, status) {
   const previous = PREVIOUS_STATUS[status];
   if (appointment.status !== previous) {
     throw conflict(`Only a ${previous} appointment can become ${status}. This one is ${appointment.status}`);
+  }
+
+  if (status === 'COMPLETED' && !(await hasNotes(appointmentId))) {
+    throw conflict('Add your notes before marking this appointment COMPLETED');
   }
 
   // The status is checked again here, so if two requests arrive together only one succeeds.

@@ -8,15 +8,20 @@ const COLUMNS = {
 };
 
 /**
- * The one rule for doctors seeing patient data: they need an accepted or completed appointment
- * with that patient. An unknown patient gets the same answer, so ids can't be probed.
+ * The one rule for who can see a patient's data. Patients see their own. Doctors need an accepted
+ * or completed appointment with the patient. An unknown patient gets the same answer, so ids
+ * can't be probed.
  */
-export async function requireDoctorAccess(doctorId, patientId) {
+export async function requireAccessToPatient(user, patientId) {
+  if (user.role === 'PATIENT') {
+    if (user.id !== patientId) throw forbidden('This belongs to another patient');
+    return;
+  }
   const [appointments] = await pool.execute(
     `SELECT 1 FROM appointments
      WHERE doctor_id = ? AND patient_id = ? AND status IN ('ACCEPTED', 'COMPLETED')
      LIMIT 1`,
-    [doctorId, patientId],
+    [user.id, patientId],
   );
   if (appointments.length === 0) {
     throw forbidden('You need an accepted or completed appointment with this patient');
