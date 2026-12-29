@@ -1,0 +1,85 @@
+# Start everything:  docker compose up --build
+# Run the tests:     docker compose run --rm tests
+name: clinic-management
+
+services:
+  api:
+    build:
+      context: .
+      target: api
+    ports:
+      - "${API_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: development
+      DB_HOST: mysql
+      DB_USER: clinic
+      DB_PASSWORD: clinic_password
+      DB_NAME: clinic
+      # If empty, the API makes a temporary secret each time it starts.
+      JWT_SECRET: ${JWT_SECRET:-}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:9.7
+    environment: &mysql-environment
+      MYSQL_DATABASE: clinic
+      MYSQL_USER: clinic
+      MYSQL_PASSWORD: clinic_password
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck: &mysql-healthcheck
+      # Connects over TCP, because MySQL's temporary first-start server only answers locally.
+      test: 'mysql -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" -e "SELECT 1" "$$MYSQL_DATABASE"'
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  # Test inbox. Shows every email the API sends at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    restart: unless-stopped
+
+  # The tests get their own MySQL, kept in memory and separate from the data above.
+  tests:
+    profiles: [test]
+    build:
+      context: .
+      target: tests
+    environment:
+      TEST_DB_HOST: mysql-test
+      TEST_DB_PORT: 3306
+    depends_on:
+      mysql-test:
+        condition: service_healthy
+
+  mysql-test:
+    profiles: [test]
+    image: mysql:9.7
+    environment:
+      <<: *mysql-environment
+      MYSQL_DATABASE: clinic_test
+    ports:
+      - "127.0.0.1:3308:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck: *mysql-healthcheck
+
+volumes:
+  mysql-data:
+  uploads:
