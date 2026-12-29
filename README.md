@@ -11,10 +11,12 @@ Built with Node.js, Express 5, MySQL and Multer.
 | Open | To see |
 | --- | --- |
 | https://api-production-81ea9a65.up.railway.app/api-docs | Swagger page, where you can try every request |
-| https://mailpit-production-3c29e649.up.railway.app | Test inbox with every email the API sends. The login is shared with the submission |
+| https://mailpit-production-3c29e649.up.railway.app | Test inbox with every email the API sends. Log in as `reviewer` with the password `clinic123` |
 
-It runs on a free trial that ends around 11 January 2027. After that, use the Docker setup below, which
-runs the same three services.
+Anyone can open this inbox, so use made-up names and email addresses.
+
+The live site runs on a free trial that ends around 11 January 2027. After that, use the Docker setup
+below, which runs the same three services.
 
 ## Run it with Docker
 
