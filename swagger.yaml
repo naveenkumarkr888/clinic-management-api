@@ -18,6 +18,8 @@ info:
 servers:
   - url: http://localhost:3000
     description: Local server
+  - url: https://api-production-81ea9a65.up.railway.app
+    description: Live site
 
 security:
   - bearerAuth: []

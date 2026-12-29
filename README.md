@@ -6,6 +6,16 @@ accepted or completed appointment.
 
 Built with Node.js, Express 5, MySQL and Multer.
 
+## Live site
+
+| Open | To see |
+| --- | --- |
+| https://api-production-81ea9a65.up.railway.app/api-docs | Swagger page, where you can try every request |
+| https://mailpit-production-3c29e649.up.railway.app | Test inbox with every email the API sends. The login is shared with the submission |
+
+It runs on a free trial that ends around 11 January 2027. After that, use the Docker setup below, which
+runs the same three services.
+
 ## Run it with Docker
 
 You only need Docker. This starts the API, MySQL and a test inbox, and creates the tables:
@@ -63,6 +73,9 @@ Without it, everything still works and the server logs that the emails were not 
 Import [`postman/clinic-management.postman_collection.json`](postman/clinic-management.postman_collection.json)
 and run the folders in order. Tokens and ids are saved along the way. If Postman asks for a file in
 "Upload a report", choose [`postman/sample-report.pdf`](postman/sample-report.pdf).
+
+The requests go to `http://localhost:3000`. To use the live site instead, set the collection variable
+`baseUrl` to `https://api-production-81ea9a65.up.railway.app`.
 
 To run it from a terminal:
 
@@ -139,6 +152,19 @@ on the same machine or private network as the API, because that connection is no
 
 To send real email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and
 `EMAIL_FROM` for your mail provider. No code changes are needed.
+
+## Deployment
+
+The live site runs on Railway as three services:
+
+- **API.** Built from the [`Dockerfile`](Dockerfile) on every push to `main`. Uploaded reports are kept on a
+  volume at `/data/uploads`, and Railway uses `/health` to check each new version.
+- **MySQL.** Keeps its data on a volume and has no public address.
+- **Mailpit.** The test inbox, behind a password. Railway blocks outgoing SMTP below its Pro plan, so the
+  live site shows its emails here instead of sending them to real addresses.
+
+Two settings are specific to Railway. `TRUST_PROXY=2` is needed because two proxies sit in front of the
+API, and `RAILWAY_RUN_UID=0` because Railway's volumes belong to root.
 
 ## Project layout
 
