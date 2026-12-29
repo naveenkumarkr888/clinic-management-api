@@ -9,6 +9,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { doctorRoutes } from './modules/doctors/doctors.routes.js';
 import { noteRoutes } from './modules/notes/notes.routes.js';
 import { patientRoutes } from './modules/patients/patients.routes.js';
+import { reportRoutes } from './modules/reports/reports.routes.js';
 
 export function createApp() {
   const app = express();
@@ -40,6 +41,7 @@ export function createApp() {
   app.use('/api/patients', patientRoutes);
   app.use('/api/appointments/:appointmentId/notes', noteRoutes);
   app.use('/api/appointments', appointmentRoutes);
+  app.use('/api/reports', reportRoutes);
 
   app.use(unknownRoute);
   app.use(errorHandler);

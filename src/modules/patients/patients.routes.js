@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRole } from '../../middleware/auth.js';
 import { idParam, validate } from '../../middleware/validate.js';
+import { listReports } from '../reports/reports.service.js';
 import { getProfile, requireAccessToPatient, updateProfile } from './patients.service.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -46,5 +47,16 @@ patientRoutes.get(
     const { patientId } = req.valid.params;
     await requireAccessToPatient(req.user, patientId);
     res.json({ data: await getProfile(patientId) });
+  },
+);
+
+patientRoutes.get(
+  '/:patientId/reports',
+  requireRole('DOCTOR'),
+  validate({ params: patientParams }),
+  async (req, res) => {
+    const { patientId } = req.valid.params;
+    await requireAccessToPatient(req.user, patientId);
+    res.json({ data: await listReports(patientId) });
   },
 );
