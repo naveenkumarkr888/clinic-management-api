@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { ApiError } from '../errors.js';
 
+// zod's own wording for a missing value is "expected string, received undefined".
+z.config({ customError: (issue) => (issue.input === undefined ? 'is required' : undefined) });
+
 /** An id in a URL. Limited to ten digits, the most a MySQL INT can hold. */
 export const idParam = z
   .string()

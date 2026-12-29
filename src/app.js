@@ -4,6 +4,7 @@ import morgan from 'morgan';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { errorHandler, unknownRoute } from './middleware/errors.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
 
 export function createApp() {
   const app = express();
@@ -24,6 +25,13 @@ export function createApp() {
       res.status(503).json({ status: 'database unavailable' });
     }
   });
+
+  // Responses can hold medical data, so browsers and proxies must not keep copies.
+  app.use('/api', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.use('/api/auth', authRoutes);
 
   app.use(unknownRoute);
   app.use(errorHandler);
