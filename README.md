@@ -157,8 +157,8 @@ To send real email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `S
 
 The live site runs on Railway as three services:
 
-- **API.** Built from the [`Dockerfile`](Dockerfile) on every push to `main`. Uploaded reports are kept on a
-  volume at `/data/uploads`, and Railway uses `/health` to check each new version.
+- **API.** Built from this repository's [`Dockerfile`](Dockerfile). Uploaded reports are kept on a volume at
+  `/data/uploads`, and Railway uses `/health` to check each new version.
 - **MySQL.** Keeps its data on a volume and has no public address.
 - **Mailpit.** The test inbox, behind a password. Railway blocks outgoing SMTP below its Pro plan, so the
   live site shows its emails here instead of sending them to real addresses.
