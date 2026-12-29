@@ -32,11 +32,12 @@ You need Node.js 20 or newer and MySQL 8 or newer.
 
    ```sql
    CREATE DATABASE clinic;
-   CREATE USER 'clinic'@'localhost' IDENTIFIED BY 'clinic_password';
-   GRANT ALL PRIVILEGES ON clinic.* TO 'clinic'@'localhost';
+   CREATE USER 'clinic'@'%' IDENTIFIED BY 'clinic_password';
+   GRANT ALL PRIVILEGES ON clinic.* TO 'clinic'@'%';
    ```
 
-2. Install the packages and create your settings file. The defaults match the database above.
+2. Install the packages and create your settings file. The defaults match the database above, so
+   change `DB_PASSWORD` in `.env` if you chose another password.
 
    ```bash
    npm install
