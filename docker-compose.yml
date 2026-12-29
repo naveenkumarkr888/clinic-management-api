@@ -40,8 +40,8 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck: &mysql-healthcheck
-      # Connects over TCP, because MySQL's temporary first-start server only answers locally.
-      test: 'mysql -h 127.0.0.1 -u"$$MYSQL_USER" -p"$$MYSQL_PASSWORD" -e "SELECT 1" "$$MYSQL_DATABASE"'
+      # Asks over TCP, because MySQL's temporary first-start server only answers locally.
+      test: [CMD, mysqladmin, ping, -h, 127.0.0.1, --silent]
       interval: 2s
       timeout: 5s
       retries: 60

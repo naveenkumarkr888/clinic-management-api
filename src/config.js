@@ -63,6 +63,9 @@ export const config = {
     user: env.DB_USER,
     password: env.DB_PASSWORD,
     database: env.DB_NAME,
+    // MySQL's default login method needs the server's public key the first time a user logs in.
+    // Asking the server for it is safe on this machine or a private network, not over the internet.
+    allowPublicKeyRetrieval: true,
   },
   jwt: {
     secret: env.JWT_SECRET ?? randomBytes(32).toString('hex'),

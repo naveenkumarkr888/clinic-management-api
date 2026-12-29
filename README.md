@@ -134,7 +134,8 @@ npm test
 ## Settings
 
 All settings are environment variables, listed with their defaults in [`.env.example`](.env.example).
-In production you must set `JWT_SECRET`, plus the `DB_*` and `SMTP_*` values for your servers.
+In production you must set `JWT_SECRET`, plus the `DB_*` and `SMTP_*` values for your servers. Keep MySQL
+on the same machine or private network as the API, because that connection is not encrypted.
 
 To send real email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` and
 `EMAIL_FROM` for your mail provider. No code changes are needed.
