@@ -57,3 +57,23 @@ export const as = (user) => {
   const send = (method) => (url) => api[method](url).auth(user.token, { type: 'bearer' });
   return { get: send('get'), post: send('post'), patch: send('patch'), delete: send('delete') };
 };
+
+const inOneWeek = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+export async function requestAppointment(patient, doctor, details = {}) {
+  const { body } = await as(patient)
+    .post('/api/appointments')
+    .send({ doctorId: doctor.id, appointmentDate: inOneWeek(), reason: 'Chest pain', ...details })
+    .expect(201);
+  return body.data;
+}
+
+/** Puts an appointment straight into a status, for tests about something else. */
+export async function createAppointment(patient, doctor, status) {
+  const appointment = await requestAppointment(patient, doctor);
+  await pool.execute('UPDATE appointments SET status = ? WHERE id = ?', [status, appointment.id]);
+  return { ...appointment, status };
+}
+
+export const changeStatus = (user, appointment, status) =>
+  as(user).patch(`/api/appointments/${appointment.id}/status`).send({ status });

@@ -1,11 +1,27 @@
 import { pool } from '../../db.js';
-import { notFound } from '../../errors.js';
+import { forbidden, notFound } from '../../errors.js';
 
 const COLUMNS = {
   dateOfBirth: 'date_of_birth',
   bloodGroup: 'blood_group',
   allergies: 'allergies',
 };
+
+/**
+ * The one rule for doctors seeing patient data: they need an accepted or completed appointment
+ * with that patient. An unknown patient gets the same answer, so ids can't be probed.
+ */
+export async function requireDoctorAccess(doctorId, patientId) {
+  const [appointments] = await pool.execute(
+    `SELECT 1 FROM appointments
+     WHERE doctor_id = ? AND patient_id = ? AND status IN ('ACCEPTED', 'COMPLETED')
+     LIMIT 1`,
+    [doctorId, patientId],
+  );
+  if (appointments.length === 0) {
+    throw forbidden('You need an accepted or completed appointment with this patient');
+  }
+}
 
 export async function getProfile(patientId) {
   const [[profile]] = await pool.execute(

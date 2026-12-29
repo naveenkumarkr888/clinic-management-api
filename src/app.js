@@ -4,6 +4,7 @@ import morgan from 'morgan';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { errorHandler, unknownRoute } from './middleware/errors.js';
+import { appointmentRoutes } from './modules/appointments/appointments.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { doctorRoutes } from './modules/doctors/doctors.routes.js';
 import { patientRoutes } from './modules/patients/patients.routes.js';
@@ -36,6 +37,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/doctors', doctorRoutes);
   app.use('/api/patients', patientRoutes);
+  app.use('/api/appointments', appointmentRoutes);
 
   app.use(unknownRoute);
   app.use(errorHandler);

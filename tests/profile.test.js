@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { as, createUser } from './helpers.js';
+import { as, createAppointment, createUser } from './helpers.js';
 
 test('a new patient has an empty health profile', async () => {
   const patient = await createUser('PATIENT');
@@ -53,4 +53,41 @@ test('a doctor has no health profile of their own', async () => {
   const doctor = await createUser('DOCTOR');
   await as(doctor).get('/api/patients/me/profile').expect(403);
   await as(doctor).patch('/api/patients/me/profile').send({ allergies: 'None' }).expect(403);
+});
+
+test('a doctor can see a profile only with an accepted or completed appointment', async () => {
+  const patient = await createUser('PATIENT');
+  await as(patient).patch('/api/patients/me/profile').send({ bloodGroup: 'AB+' }).expect(200);
+  const url = `/api/patients/${patient.id}/profile`;
+
+  await as(await createUser('DOCTOR')).get(url).expect(403);
+  for (const [status, expected] of [
+    ['REQUESTED', 403],
+    ['REJECTED', 403],
+    ['ACCEPTED', 200],
+    ['COMPLETED', 200],
+  ]) {
+    const doctor = await createUser('DOCTOR');
+    await createAppointment(patient, doctor, status);
+    const response = await as(doctor).get(url);
+    assert.equal(response.status, expected, status);
+    if (expected === 200) assert.equal(response.body.data.bloodGroup, 'AB+');
+  }
+});
+
+test('an appointment with one patient gives no access to another', async () => {
+  const doctor = await createUser('DOCTOR');
+  await createAppointment(await createUser('PATIENT'), doctor, 'ACCEPTED');
+  const other = await createUser('PATIENT');
+  await as(doctor).get(`/api/patients/${other.id}/profile`).expect(403);
+});
+
+test('a patient cannot open a profile by id, and bad ids are refused', async () => {
+  const patient = await createUser('PATIENT');
+  const other = await createUser('PATIENT');
+  await as(patient).get(`/api/patients/${other.id}/profile`).expect(403);
+
+  const doctor = await createUser('DOCTOR');
+  await as(doctor).get('/api/patients/abc/profile').expect(400);
+  await as(doctor).get('/api/patients/4000000000/profile').expect(403);
 });
