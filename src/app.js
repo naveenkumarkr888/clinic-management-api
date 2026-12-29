@@ -5,6 +5,8 @@ import { config } from './config.js';
 import { pool } from './db.js';
 import { errorHandler, unknownRoute } from './middleware/errors.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
+import { doctorRoutes } from './modules/doctors/doctors.routes.js';
+import { patientRoutes } from './modules/patients/patients.routes.js';
 
 export function createApp() {
   const app = express();
@@ -32,6 +34,8 @@ export function createApp() {
     next();
   });
   app.use('/api/auth', authRoutes);
+  app.use('/api/doctors', doctorRoutes);
+  app.use('/api/patients', patientRoutes);
 
   app.use(unknownRoute);
   app.use(errorHandler);
