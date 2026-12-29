@@ -1,4 +1,5 @@
 import { pool } from '../../db.js';
+import { emailDoctorAboutRequest, emailPatientAboutDecision } from '../../email.js';
 import { conflict, forbidden, notFound } from '../../errors.js';
 
 const SELECT_APPOINTMENTS = `
@@ -43,7 +44,9 @@ export async function requestAppointment(patientId, { doctorId, appointmentDate,
     'INSERT INTO appointments (patient_id, doctor_id, appointment_date, reason) VALUES (?, ?, ?, ?)',
     [patientId, doctorId, appointmentDate, reason],
   );
-  return toResponse(await findAppointment(insertId));
+  const appointment = await findAppointment(insertId);
+  emailDoctorAboutRequest(appointment);
+  return toResponse(appointment);
 }
 
 export async function listAppointments(user, status) {
@@ -75,5 +78,7 @@ export async function changeStatus(doctorId, appointmentId, status) {
   ]);
   if (result.affectedRows === 0) throw conflict('The status was changed by another request');
 
-  return toResponse(await findAppointment(appointmentId));
+  const updated = await findAppointment(appointmentId);
+  if (status !== 'COMPLETED') emailPatientAboutDecision(updated);
+  return toResponse(updated);
 }

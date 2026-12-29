@@ -1,11 +1,34 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { after } from 'node:test';
+import { setTimeout as wait } from 'node:timers/promises';
+import { SMTPServer } from 'smtp-server';
 import request from 'supertest';
 
 export const uploadDir = await mkdtemp(path.join(os.tmpdir(), 'clinic-uploads-'));
+
+/** Every email the app sends in this test file, oldest first. */
+export const inbox = [];
+
+const mailServer = new SMTPServer({
+  authOptional: true,
+  disabledCommands: ['STARTTLS'],
+  onData(stream, session, done) {
+    const chunks = [];
+    stream.on('data', (chunk) => chunks.push(chunk));
+    stream.on('end', () => {
+      inbox.push({
+        to: session.envelope.rcptTo.map((recipient) => recipient.address),
+        raw: Buffer.concat(chunks).toString(),
+      });
+      done();
+    });
+  },
+});
+await once(mailServer.listen(0, '127.0.0.1'), 'listening');
 
 // Set before the app is imported, because src/config.js reads the environment once.
 // The tests use their own database, so they never touch development data.
@@ -19,6 +42,8 @@ Object.assign(process.env, {
   JWT_SECRET: 'a-secret-that-is-only-used-by-the-tests',
   BCRYPT_ROUNDS: '4',
   UPLOAD_DIR: uploadDir,
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: process.env.TEST_SMTP_PORT ?? mailServer.server.address().port,
 });
 
 const { createApp } = await import('../src/app.js');
@@ -30,6 +55,7 @@ await migrate();
 export const api = request(createApp());
 
 after(async () => {
+  mailServer.close();
   await pool.end();
   await rm(uploadDir, { recursive: true, force: true });
 });
@@ -77,3 +103,13 @@ export async function createAppointment(patient, doctor, status) {
 
 export const changeStatus = (user, appointment, status) =>
   as(user).patch(`/api/appointments/${appointment.id}/status`).send({ status });
+
+/** Waits for the first email to `user`, because emails are sent after the response. */
+export async function emailTo(user) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const email = inbox.find((candidate) => candidate.to.includes(user.email));
+    if (email) return email;
+    await wait(30);
+  }
+  throw new Error(`No email arrived for ${user.email}`);
+}
