@@ -3,6 +3,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { docsRoutes } from './docs.js';
 import { errorHandler, unknownRoute } from './middleware/errors.js';
 import { appointmentRoutes } from './modules/appointments/appointments.routes.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
@@ -30,6 +31,8 @@ export function createApp() {
       res.status(503).json({ status: 'database unavailable' });
     }
   });
+
+  app.use(docsRoutes);
 
   // Responses can hold medical data, so browsers and proxies must not keep copies.
   app.use('/api', (req, res, next) => {

@@ -1,0 +1,879 @@
+openapi: 3.0.3
+info:
+  title: Clinic Management API
+  version: 1.0.0
+  description: |
+    Patients manage their health profile, request appointments and upload medical reports.
+    Doctors answer appointment requests, write notes, and see a patient's data only with an
+    accepted or completed appointment.
+
+    **How to try it**
+    1. Register a patient and a doctor with `POST /api/auth/register`.
+    2. Log in with `POST /api/auth/login` and copy the `token`.
+    3. Click **Authorize** and paste the token. Log in as the other user to switch roles.
+
+    A successful response has its result in `data`. An error has a `message` in `error`, and
+    validation errors also list each field in `details`.
+
+servers:
+  - url: http://localhost:3000
+    description: Local server
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Authentication
+  - name: Doctors
+  - name: Patients
+  - name: Appointments
+  - name: Doctor notes
+  - name: Medical reports
+  - name: Server
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Authentication]
+      operationId: register
+      summary: Register as a patient or a doctor
+      description: Doctors must send a `specialization`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+            examples:
+              patient:
+                summary: Patient
+                value:
+                  role: PATIENT
+                  name: Ravi Kumar
+                  email: ravi@example.com
+                  password: a-good-password
+              doctor:
+                summary: Doctor
+                value:
+                  role: DOCTOR
+                  name: Dr Asha Rao
+                  email: asha@example.com
+                  password: a-good-password
+                  specialization: Cardiology
+      responses:
+        '201':
+          description: The new user
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/RegisteredUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: The email address is already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/login:
+    post:
+      tags: [Authentication]
+      operationId: login
+      summary: Log in and get a token
+      description: After 20 failed logins from one address in 15 minutes, more attempts are refused.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  example: ravi@example.com
+                password:
+                  type: string
+                  format: password
+                  example: a-good-password
+      responses:
+        '200':
+          description: 'Send the token with other requests as `Authorization: Bearer <token>`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      token:
+                        type: string
+                      user:
+                        $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: The email or password is wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Too many failed logins
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/doctors:
+    get:
+      tags: [Doctors]
+      operationId: searchDoctors
+      summary: Search doctors by specialization
+      parameters:
+        - name: specialization
+          in: query
+          description: Any part of the specialization, in any letter case. Leave it out to list every doctor.
+          schema:
+            type: string
+            maxLength: 100
+          example: cardio
+      responses:
+        '200':
+          description: Matching doctors, sorted by name
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Doctor'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/patients/me/profile:
+    get:
+      tags: [Patients]
+      operationId: getMyProfile
+      summary: View my health profile
+      description: Patients only.
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags: [Patients]
+      operationId: updateMyProfile
+      summary: Update my health profile
+      description: Patients only. Send only the fields to change. Send `null` to clear one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                dateOfBirth:
+                  type: string
+                  format: date
+                  nullable: true
+                  example: '1995-02-28'
+                bloodGroup:
+                  $ref: '#/components/schemas/BloodGroup'
+                allergies:
+                  type: string
+                  maxLength: 1000
+                  nullable: true
+                  example: Penicillin, peanuts
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/patients/{patientId}/profile:
+    get:
+      tags: [Patients]
+      operationId: getPatientProfile
+      summary: View a patient's health profile
+      description: Doctors only, with an accepted or completed appointment with the patient.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '200':
+          $ref: '#/components/responses/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/patients/{patientId}/reports:
+    get:
+      tags: [Medical reports]
+      operationId: listPatientReports
+      summary: List a patient's reports
+      description: Doctors only, with an accepted or completed appointment with the patient.
+      parameters:
+        - $ref: '#/components/parameters/PatientId'
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/appointments:
+    post:
+      tags: [Appointments]
+      operationId: requestAppointment
+      summary: Request an appointment
+      description: Patients only. The doctor gets an email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doctorId, appointmentDate, reason]
+              properties:
+                doctorId:
+                  type: integer
+                  minimum: 1
+                  example: 2
+                appointmentDate:
+                  type: string
+                  format: date-time
+                  description: A future date and time with a time zone, at most two years ahead.
+                  example: '2027-01-15T10:30:00Z'
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  example: Chest pain when climbing stairs
+      responses:
+        '201':
+          $ref: '#/components/responses/Appointment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    get:
+      tags: [Appointments]
+      operationId: listAppointments
+      summary: List my appointments
+      description: Patients see the ones they requested. Doctors see the ones assigned to them.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/AppointmentStatus'
+      responses:
+        '200':
+          description: The appointments, soonest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Appointment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/appointments/{appointmentId}/status:
+    patch:
+      tags: [Appointments]
+      operationId: changeAppointmentStatus
+      summary: Accept, reject or complete an appointment
+      description: |
+        Only the assigned doctor. The allowed changes are:
+
+        - `REQUESTED` to `ACCEPTED` or `REJECTED`. The patient gets an email.
+        - `ACCEPTED` to `COMPLETED`, once the doctor has added at least one note.
+      parameters:
+        - $ref: '#/components/parameters/AppointmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [ACCEPTED, REJECTED, COMPLETED]
+      responses:
+        '200':
+          $ref: '#/components/responses/Appointment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /api/appointments/{appointmentId}/notes:
+    post:
+      tags: [Doctor notes]
+      operationId: addNote
+      summary: Add a note
+      description: |
+        Only the assigned doctor, while the appointment is `ACCEPTED` or `COMPLETED`.
+        Notes can't be edited or deleted.
+      parameters:
+        - $ref: '#/components/parameters/AppointmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+                  example: Blood pressure is normal. Rest for a week.
+      responses:
+        '201':
+          description: The saved note
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Note'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Doctor notes]
+      operationId: listNotes
+      summary: Read the notes of an appointment
+      description: |
+        The patient, or a doctor with an accepted or completed appointment with that patient.
+      parameters:
+        - $ref: '#/components/parameters/AppointmentId'
+      responses:
+        '200':
+          description: The notes, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Note'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/reports:
+    post:
+      tags: [Medical reports]
+      operationId: uploadReport
+      summary: Upload a report
+      description: Patients only. One PDF, JPG, JPEG or PNG file of up to 5 MB.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, file]
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 150
+                  example: Blood test
+                file:
+                  type: string
+                  format: binary
+            encoding:
+              file:
+                contentType: application/pdf, image/jpeg, image/png
+      responses:
+        '201':
+          description: The saved report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Report'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: The file is larger than 5 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: The file is not a real PDF, JPG, JPEG or PNG
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [Medical reports]
+      operationId: listMyReports
+      summary: List my reports
+      description: Patients only.
+      responses:
+        '200':
+          $ref: '#/components/responses/ReportList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/reports/{reportId}/download:
+    get:
+      tags: [Medical reports]
+      operationId: downloadReport
+      summary: Download a report
+      description: |
+        The patient who uploaded it, or a doctor with an accepted or completed appointment with
+        that patient.
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: The file, with its original name
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/reports/{reportId}:
+    delete:
+      tags: [Medical reports]
+      operationId: deleteReport
+      summary: Delete a report and its file
+      description: Only the patient who uploaded it.
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /health:
+    get:
+      tags: [Server]
+      operationId: checkHealth
+      summary: Check that the API and its database are working
+      security: []
+      responses:
+        '200':
+          description: Everything is working
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: The database can't be reached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PatientId:
+      name: patientId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    AppointmentId:
+      name: appointmentId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+
+  responses:
+    Profile:
+      description: The health profile
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                $ref: '#/components/schemas/Profile'
+    Appointment:
+      description: The appointment
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                $ref: '#/components/schemas/Appointment'
+    ReportList:
+      description: The reports, newest first
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Report'
+    BadRequest:
+      description: Something in the request is not valid
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              message: Some of the values sent are not valid
+              details:
+                - field: name
+                  message: is required
+    Unauthorized:
+      description: The token is missing, not valid or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              message: The login token is not valid or has expired
+    Forbidden:
+      description: This user is not allowed to do this
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              message: You need an accepted or completed appointment with this patient
+    NotFound:
+      description: It does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              message: Appointment not found
+    Conflict:
+      description: The appointment's current status does not allow this
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              message: Add your notes before marking this appointment COMPLETED
+
+  schemas:
+    Role:
+      type: string
+      enum: [PATIENT, DOCTOR]
+    BloodGroup:
+      type: string
+      nullable: true
+      enum: [A+, A-, B+, B-, AB+, AB-, O+, O-, null]
+      example: O+
+    AppointmentStatus:
+      type: string
+      enum: [REQUESTED, ACCEPTED, REJECTED, COMPLETED]
+    Registration:
+      type: object
+      required: [role, name, email, password]
+      properties:
+        role:
+          $ref: '#/components/schemas/Role'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+        specialization:
+          type: string
+          minLength: 2
+          maxLength: 100
+          description: Required for doctors.
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Ravi Kumar
+        email:
+          type: string
+          format: email
+          example: ravi@example.com
+        role:
+          $ref: '#/components/schemas/Role'
+    RegisteredUser:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          properties:
+            specialization:
+              type: string
+              description: Only for doctors.
+              example: Cardiology
+    Doctor:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 2
+        name:
+          type: string
+          example: Dr Asha Rao
+        specialization:
+          type: string
+          example: Cardiology
+    Profile:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: Ravi Kumar
+        email:
+          type: string
+          format: email
+          example: ravi@example.com
+        dateOfBirth:
+          type: string
+          format: date
+          nullable: true
+          example: '1995-02-28'
+        bloodGroup:
+          $ref: '#/components/schemas/BloodGroup'
+        allergies:
+          type: string
+          nullable: true
+          example: Penicillin, peanuts
+        updatedAt:
+          type: string
+          format: date-time
+    Appointment:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 10
+        appointmentDate:
+          type: string
+          format: date-time
+          description: In UTC.
+          example: '2027-01-15T10:30:00.000Z'
+        reason:
+          type: string
+          example: Chest pain when climbing stairs
+        status:
+          $ref: '#/components/schemas/AppointmentStatus'
+        patient:
+          type: object
+          properties:
+            id:
+              type: integer
+              example: 1
+            name:
+              type: string
+              example: Ravi Kumar
+        doctor:
+          $ref: '#/components/schemas/Doctor'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Note:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 5
+        appointmentId:
+          type: integer
+          example: 10
+        note:
+          type: string
+          example: Blood pressure is normal. Rest for a week.
+        doctor:
+          type: object
+          description: The doctor who wrote it.
+          properties:
+            id:
+              type: integer
+              example: 2
+            name:
+              type: string
+              example: Dr Asha Rao
+        createdAt:
+          type: string
+          format: date-time
+    Report:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 7
+        title:
+          type: string
+          example: Blood test
+        fileName:
+          type: string
+          example: blood-test.pdf
+        mimeType:
+          type: string
+          enum: [application/pdf, image/jpeg, image/png]
+        sizeBytes:
+          type: integer
+          maximum: 5242880
+          example: 48213
+        uploadedAt:
+          type: string
+          format: date-time
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [message]
+          properties:
+            message:
+              type: string
+            details:
+              type: array
+              description: Only for validation errors.
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
